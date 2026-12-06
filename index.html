@@ -69,6 +69,20 @@
   .ok { color: var(--ok); font-weight: 700; }
   .status { min-height: 1.4em; font-weight: 700; color: var(--ok); margin: 8px 0 0; }
   details > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+  .opts { margin: 8px 0 14px; }
+  .opts label.field { display: block; font-weight: 700; margin: 10px 0 4px; }
+  .opts input[type=text] { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid var(--line); }
+  .seg { display: flex; border: 2px solid var(--accent); border-radius: 12px; overflow: hidden; margin: 4px 0 2px; }
+  .seg label { flex: 1 1 0; position: relative; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .seg span { display: block; padding: 12px 8px; text-align: center; font-weight: 700; color: var(--accent); background: #fff; }
+  .seg input:checked + span { background: var(--accent); color: var(--accent-fg); }
+  .seg input:focus-visible + span { outline: 3px solid #e0c060; outline-offset: -3px; }
+  .hints { margin: 4px 0 6px; padding-left: 1.2em; font-size: 1.05rem; }
+  #flash { position: fixed; inset: 0; z-index: 50; background: #2e7d32; color: #fff; display: flex; align-items: center;
+           justify-content: center; text-align: center; font-size: 3.2rem; font-weight: 800; pointer-events: none;
+           opacity: 0; transition: opacity .15s; }
+  #flash.on { opacity: .92; }
 </style>
 </head>
 <body>
@@ -94,6 +108,30 @@
     <p class="note">Öffne die Seite im normalen Browser (Safari auf dem iPhone, Chrome auf Android), nicht in der
        App-Ansicht von WhatsApp, Instagram o. ä. – dort ist die Kamera oft blockiert. Halte das Handy hochkant.</p>
     <p class="note" id="format-info"></p>
+    <div class="opts">
+      <label class="field" for="firstname">Vorname</label>
+      <input type="text" id="firstname" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="40">
+      <div class="note">Nur für diese Seite. Er wird nicht in die Rückmeldung übernommen.</div>
+
+      <div class="field" style="font-weight:700;margin:12px 0 4px">Worum geht es?</div>
+      <div class="seg" role="radiogroup" aria-label="Art des Anliegens">
+        <label><input type="radio" name="mode" value="dienstleistung" checked><span>Dienstleistung</span></label>
+        <label><input type="radio" name="mode" value="produkt"><span>Produkt</span></label>
+      </div>
+
+      <div class="field" style="font-weight:700;margin:12px 0 4px">Wo soll gesucht werden?</div>
+      <div class="seg" role="radiogroup" aria-label="Umkreis">
+        <label><input type="radio" name="reach" value="lokal" checked><span>Lokal</span></label>
+        <label><input type="radio" name="reach" value="weit"><span>Weit</span></label>
+      </div>
+
+      <div class="field" style="font-weight:700;margin:12px 0 4px">Signalton zum Sprechstart</div>
+      <div class="seg" role="radiogroup" aria-label="Ton">
+        <label><input type="radio" name="sound" value="an" checked><span>Ton an</span></label>
+        <label><input type="radio" name="sound" value="aus"><span>Ton aus</span></label>
+      </div>
+      <div class="note">Nach 3-2-1 kommt ein kurzer Ton, und der Bildschirm blinkt grün: „Jetzt sprechen“. Am Ende kommt ein tieferer Ton.</div>
+    </div>
     <div class="btns"><button id="b-start" class="primary">Kamera freigeben und starten</button></div>
   </section>
 
@@ -116,6 +154,7 @@
       <div class="progress" id="progress"></div>
       <div class="cardtitle" id="card-title"></div>
       <div class="cardtext" id="card-text"></div>
+      <ul class="hints hidden" id="card-hints"></ul>
       <div class="target" id="card-target"></div>
     </div>
     <div class="stage" id="stage">
@@ -181,42 +220,55 @@
     </div>
   </section>
 </main>
+<div id="flash" aria-hidden="true">Jetzt sprechen</div>
 
 <script>
 "use strict";
 
 /* ===== Karten (austauschbar) ===== */
-const CARDS = [
-  { id: "wer-und-wo", title: "1 – Wer und wo", targetS: 5,
-    text: "Nenne deinen Vornamen und wo du bist (Ort bzw. Stadtteil). Gesicht zeigen ist freiwillig." },
-  { id: "was", title: "2 – Was", targetS: 15,
-    text: "Fahrzeug (Marke, Modell, Baujahr) und das Problem. Zeig die Stelle am Auto aus der Nähe. Kennzeichen möglichst nicht ins Bild." },
-  { id: "ziel", title: "3 – Ziel", targetS: 10,
-    text: "Was soll erreicht werden, z. B. „TÜV bestehen, keine Schönheitsreparatur“?" },
-  { id: "rahmen", title: "4 – Rahmen", targetS: 10,
-    text: "Budget (grobe Spanne) und bis wann es erledigt sein soll." },
-  { id: "frage", title: "5 – Frage", targetS: 5,
-    text: "„Was kostet das ungefähr, und wann hätten Sie einen Termin frei? Antwort gern per Mail.“" }
-];
-const GRACE_S = 5;          // Nachlauf nach dem Richtwert, kein harter Schnitt mitten im Satz
+// Kurzes, pointiertes Interview (ca. 35 s). graceS = Nachlauf nach dem Richtwert, kein harter Schnitt mitten im Satz.
+const CARD_SET = {
+  vorname: { id: "vorname", title: "Vorname", targetS: 3, graceS: 3,
+    text: "Sag deinen Vornamen." },
+  wohnort: { id: "wohnort", title: "Wohnort", targetS: 3, graceS: 3, onlyLocal: true,
+    text: "Sag deinen Wohnort (Ort oder Stadtteil, nicht die Adresse)." },
+  problem: { id: "problem", title: "Problem", targetS: 20, graceS: 8,
+    text: "Zeig das Problem und schildere es in drei Sätzen.",
+    hints: ["Was ist es?", "Was ist das Problem?", "Wie sieht es aus oder seit wann?"] },
+  teil: { id: "teil", title: "Teil", targetS: 20, graceS: 8,
+    text: "Zeig das Teil und nenne Marke und Modell." },
+  ziel: { id: "ziel", title: "Ziel", targetS: 8, graceS: 3,
+    text: "Was soll am Ende rauskommen, bis wann, und was darf es kosten?" }
+};
+// mode: "dienstleistung" | "produkt"; reach: "lokal" | "weit"
+function buildCards(mode, reach) {
+  const ids = ["vorname", "wohnort", mode === "produkt" ? "teil" : "problem", "ziel"];
+  return ids.map(id => CARD_SET[id]).filter(c => !(c.onlyLocal && reach !== "lokal"));
+}
 const COUNTDOWN_FROM = 3;   // 3-2-1 vor der Aufnahme
+const BEEP_START = { hz: 880, s: 0.25 };  // Ton zum Sprechstart
+const BEEP_STOP = { hz: 440, s: 0.2 };    // Ton nach Aufnahmeende
+const GAP_AFTER_BEEP_MS = 300;            // Aufnahme beginnt erst nach dem Ton, damit er nicht im Clip landet
 
 /* ===== Reine Logik (ohne DOM) ===== */
 const Logic = (() => {
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
-  function newProtocol(cards) {
+  // meta: { mode, reach, sound } – bewusst ohne Vorname
+  function newProtocol(cards, meta) {
+    meta = meta || {};
     return {
-      version: 2, experiment: "clip-recorder-test", startedAt: null, endedAt: null, totalMs: null,
-      finishedEarly: false, completedCards: 0, graceS: GRACE_S,
-      cards: cards.map(c => ({ id: c.id, title: c.title, targetS: c.targetS, shownAt: null, acceptedAt: null,
+      version: 3, experiment: "clip-recorder-test", startedAt: null, endedAt: null, totalMs: null,
+      finishedEarly: false, completedCards: 0,
+      mode: meta.mode || "dienstleistung", reach: meta.reach || "lokal", sound: meta.sound || "an",
+      cards: cards.map(c => ({ id: c.id, title: c.title, targetS: c.targetS, graceS: c.graceS, shownAt: null, acceptedAt: null,
         timeOnCardMs: null, takes: 0, retakes: 0, aborts: 0, autoStops: 0, acceptedClipS: null })),
       events: []
     };
   }
 
-  function init(cards) {
-    return { phase: "intro", cardIndex: 0, lastClipS: null, lastAuto: false, cardCount: cards.length, protocol: newProtocol(cards) };
+  function init(cards, meta) {
+    return { phase: "intro", cardIndex: 0, lastClipS: null, lastAuto: false, cardCount: cards.length, protocol: newProtocol(cards, meta) };
   }
 
   // Phase der laufenden Aufnahme: "main" (vor Richtwert), "grace" (bitte zum Ende kommen), "over" (Auto-Stopp)
@@ -330,7 +382,12 @@ const Env = (() => {
 /* ===== Oberfläche ===== */
 if (typeof document !== "undefined") (() => {
   const $ = (id) => document.getElementById(id);
-  let model = Logic.init(CARDS);
+  const radio = (name) => { const r = document.querySelector("input[name=" + name + "]:checked"); return r ? r.value : null; };
+  const readOpts = () => ({ mode: radio("mode") || "dienstleistung", reach: radio("reach") || "lokal", sound: radio("sound") || "an" });
+  let opts = readOpts();
+  let CARDS = buildCards(opts.mode, opts.reach);
+  let firstName = "";            // nur im Arbeitsspeicher, nie im Protokoll
+  let model = Logic.init(CARDS, opts);
   let stream = null, recorder = null, chunks = [], mime = "", recStart = 0, tick = null;
   let cdTimers = [], stopAuto = false, discardTake = false;
   let usedMime = "";             // tatsächlich vom Recorder verwendetes Format
@@ -339,6 +396,54 @@ if (typeof document !== "undefined") (() => {
   const fmt = Env.detectFormat();
 
   function dispatch(ev) { model = Logic.reduce(model, ev, Date.now()); render(); }
+
+  /* --- Signale: Ton (Web Audio), grünes Blinken, Vibration --- */
+  let audioCtx = null;
+  // Muss direkt im Tipp-Ereignis laufen (iPhone-Safari erlaubt Ton nur nach Nutzergeste).
+  function unlockAudio() {
+    if (opts.sound !== "an") return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+      // Stiller Mini-Puffer: schaltet die Ausgabe auf iOS zuverlässig frei.
+      const b = audioCtx.createBuffer(1, 1, 22050), s = audioCtx.createBufferSource();
+      s.buffer = b; s.connect(audioCtx.destination); s.start(0);
+    } catch (_) { audioCtx = null; }
+  }
+  // Ton geht nur an den Lautsprecher (destination), nicht in den Mikrofon-Stream.
+  function beep(cfg) {
+    if (opts.sound !== "an" || !audioCtx) return;
+    try {
+      if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+      const t0 = audioCtx.currentTime + 0.01, t1 = t0 + cfg.s;
+      const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+      osc.type = "sine"; osc.frequency.value = cfg.hz;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.6, t0 + 0.015);
+      g.gain.setValueAtTime(0.6, t1 - 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t1);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(t0); osc.stop(t1 + 0.02);
+    } catch (_) { /* Ton ist optional */ }
+  }
+  function vibrate(ms) { try { if (typeof navigator.vibrate === "function") navigator.vibrate(ms); } catch (_) {} }
+  let flashTimer = null;
+  function flash() {
+    const f = $("flash"); f.classList.add("on");
+    clearTimeout(flashTimer); flashTimer = setTimeout(() => f.classList.remove("on"), 900);
+  }
+  function soundLabel() {
+    if (opts.sound !== "an") return "aus";
+    if (!audioCtx) return "an (Web Audio nicht verfügbar)";
+    return "an";
+  }
+
+  function updateIntroCount() {
+    const o = readOpts();
+    $("intro-count").textContent = buildCards(o.mode, o.reach).length;
+  }
 
   const extFor = (t) => (t && t.includes("mp4")) ? "mp4" : "webm";
 
@@ -366,8 +471,14 @@ if (typeof document !== "undefined") (() => {
   }
 
   async function startSession() {
+    if (!fmt.ok) return;
+    // Auswahl übernehmen und Karten neu aufbauen (vor jedem await, damit unlockAudio in der Geste läuft)
+    opts = readOpts();
+    firstName = $("firstname").value.trim();
+    CARDS = buildCards(opts.mode, opts.reach);
+    model = Logic.init(CARDS, opts);
+    unlockAudio();
     try {
-      if (!fmt.ok) return;
       if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("insecure");
       mime = fmt.mime;
       try {
@@ -387,12 +498,20 @@ if (typeof document !== "undefined") (() => {
   }
 
   function startCountdown() {
+    unlockAudio(); // Tipp auf „Aufnahme starten“ ist ebenfalls eine Geste: Kontext ggf. fortsetzen
     dispatch({ type: "START_TAKE" });
     $("countdown").textContent = COUNTDOWN_FROM;
     for (let i = 1; i <= COUNTDOWN_FROM; i++) {
       cdTimers.push(setTimeout(() => {
-        if (i < COUNTDOWN_FROM) { $("countdown").textContent = COUNTDOWN_FROM - i; }
-        else { startRecording(); }
+        if (i < COUNTDOWN_FROM) { $("countdown").textContent = COUNTDOWN_FROM - i; return; }
+        $("countdown").textContent = "";
+        if (opts.sound === "an") {
+          // Startton, Vibration; Aufnahme erst 300 ms nach Tonende
+          beep(BEEP_START); vibrate(150);
+          cdTimers.push(setTimeout(startRecording, Math.round(BEEP_START.s * 1000) + GAP_AFTER_BEEP_MS));
+        } else {
+          startRecording();
+        }
       }, i * 1000));
     }
   }
@@ -407,6 +526,7 @@ if (typeof document !== "undefined") (() => {
     recorder.onstop = onRecorderStop;
     recorder.start(250);
     recStart = performance.now();
+    flash(); // sichtbares Signal, auch wenn der Ton stumm ist
     dispatch({ type: "COUNTDOWN_DONE" });
     tick = setInterval(updateRecTimer, 200);
     updateRecTimer();
@@ -415,7 +535,7 @@ if (typeof document !== "undefined") (() => {
   function updateRecTimer() {
     const card = CARDS[model.cardIndex];
     const el = performance.now() - recStart;
-    const ph = Logic.recPhase(el, card.targetS, GRACE_S);
+    const ph = Logic.recPhase(el, card.targetS, card.graceS);
     $("rectime").textContent = Math.floor(el / 1000) + " / " + card.targetS + " s";
     if (ph.phase === "grace") { $("wrapup").textContent = "Bitte zum Ende kommen – noch " + ph.remainingS + " s"; $("wrapup").classList.remove("hidden"); }
     else { $("wrapup").classList.add("hidden"); }
@@ -432,6 +552,7 @@ if (typeof document !== "undefined") (() => {
   function onRecorderStop() {
     const durS = Math.round((performance.now() - recStart) / 100) / 10;
     if (discardTake) { chunks = []; return; }
+    beep(BEEP_STOP); // erst nach dem Stopp des Recorders, landet also nicht im Clip
     const type = recorder.mimeType || mime || "video/webm";
     usedMime = type;
     const blob = new Blob(chunks, { type });
@@ -481,14 +602,17 @@ if (typeof document !== "undefined") (() => {
     show("v-error", ph === "error");
     show("v-rec", ["ready", "countdown", "recording", "review"].includes(ph));
     show("v-done", ph === "done");
-    $("intro-count").textContent = CARDS.length;
+    if (ph === "intro") updateIntroCount();
     $("b-start").disabled = !fmt.ok;
 
     if (["ready", "countdown", "recording", "review"].includes(ph)) {
       const c = CARDS[model.cardIndex];
-      $("progress").textContent = "Karte " + (model.cardIndex + 1) + " von " + CARDS.length;
+      $("progress").textContent = "Karte " + (model.cardIndex + 1) + " von " + CARDS.length + (firstName ? " · " + firstName : "");
       $("card-title").textContent = c.title;
       $("card-text").textContent = c.text;
+      const hl = $("card-hints"); hl.innerHTML = "";
+      (c.hints || []).forEach(h => { const li = document.createElement("li"); li.textContent = h; hl.append(li); });
+      show("card-hints", !!(c.hints && c.hints.length));
       $("card-target").textContent = "Richtwert: ca. " + c.targetS + " Sekunden – früher aufhören ist in Ordnung.";
       show("btns-ready", ph === "ready");
       show("btns-countdown", ph === "countdown");
@@ -521,11 +645,15 @@ if (typeof document !== "undefined") (() => {
     lines.push("Gesamtdauer: " + Logic.fmtS(p.totalMs) + (p.finishedEarly
       ? " (vorzeitig beendet, " + p.completedCards + " von " + CARDS.length + " Karten)" : " (vollständig)"));
     lines.push("");
-    lines.push("Je Karte: Zeit auf Karte | Aufnahmen | Wiederholt | Abgebrochen | Auto-Stopp | Cliplänge");
-    p.cards.forEach(c => {
-      lines.push(c.title + ": " + Logic.fmtS(c.timeOnCardMs) + " | " + c.takes + " | " + c.retakes + " | " +
+    lines.push("Je Karte (Richtwert+Nachlauf): Zeit auf Karte | Aufnahmen | Wiederholt | Abgebrochen | Auto-Stopp | Cliplänge");
+    p.cards.forEach((c, i) => {
+      lines.push((i + 1) + " " + c.title + " (" + c.targetS + "+" + c.graceS + " s): " + Logic.fmtS(c.timeOnCardMs) + " | " + c.takes + " | " + c.retakes + " | " +
         c.aborts + " | " + c.autoStops + " | " + (c.acceptedClipS == null ? "–" : c.acceptedClipS.toFixed(1) + " s"));
     });
+    const sum = (k) => p.cards.reduce((a, c) => a + c[k], 0);
+    lines.push("Summe: Wiederholt " + sum("retakes") + " | Auto-Stopps " + sum("autoStops"));
+    lines.push("Modus: " + (p.mode === "produkt" ? "Produkt" : "Dienstleistung") + ", " + (p.reach === "weit" ? "weit" : "lokal"));
+    lines.push("Ton: " + soundLabel());
     lines.push("");
     lines.push("Bitte kurz beantworten:");
     lines.push("1) Wo hast du gestockt?");
@@ -539,9 +667,9 @@ if (typeof document !== "undefined") (() => {
 
   function renderDone() {
     const p = model.protocol;
-    $("done-summary").textContent = p.finishedEarly
+    $("done-summary").textContent = (firstName ? "Danke, " + firstName + "! " : "") + (p.finishedEarly
       ? "Test vorzeitig beendet. " + p.completedCards + " von " + CARDS.length + " Karten übernommen."
-      : "Alle " + CARDS.length + " Karten aufgenommen.";
+      : "Alle " + CARDS.length + " Karten aufgenommen.");
 
     $("feedback").value = feedbackText(p);
     show("b-share", typeof navigator.share === "function");
@@ -552,7 +680,7 @@ if (typeof document !== "undefined") (() => {
     $("protocol").innerHTML =
       "<table><thead><tr><th>Karte</th><th>Zeit</th><th>Aufn.</th><th>Wdh.</th><th>Abbr.</th><th>Auto-Stopp</th></tr></thead><tbody>" +
       rows + "</tbody></table>" +
-      "<p class='note'>Zeit = vom Anzeigen der Karte bis „Weiter“. Auto-Stopp = Richtwert + " + GRACE_S + " s erreicht.</p>";
+      "<p class='note'>Zeit = vom Anzeigen der Karte bis „Weiter“. Auto-Stopp = Richtwert + Nachlauf erreicht (Karte Problem/Teil +8 s, kurze Karten +3 s).</p>";
   }
 
   function renderClips() {
@@ -617,6 +745,7 @@ if (typeof document !== "undefined") (() => {
   else { $("unsupported-msg").textContent = unsupportedText(fmt.reason); }
 
   $("b-start").onclick = startSession;
+  document.querySelectorAll("input[name=mode], input[name=reach]").forEach(r => r.addEventListener("change", updateIntroCount));
   $("b-retry").onclick = () => { dispatch({ type: "RETRY" }); };
   $("b-take").onclick = startCountdown;
   $("b-abort-cd").onclick = abortTake;
