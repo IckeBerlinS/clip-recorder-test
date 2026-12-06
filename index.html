@@ -15,74 +15,112 @@
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body { margin:0; background:var(--bg); color:var(--fg);
-         font: 18px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 12px 14px calc(24px + env(safe-area-inset-bottom)); }
-  h1 { font-size: 1.3rem; margin: 6px 0 8px; }
-  h2 { font-size: 1.2rem; }
-  .testnote { background: var(--info); border: 2px solid #e0c060; border-radius: 12px; padding: 12px 14px;
-              margin: 0 0 12px; font-weight: 700; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+         font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto;
+         padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+                  max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  p { margin: 0 0 8px; }
+  h1 { font-size: 1.15rem; margin: 2px 0 6px; }
+  h2 { font-size: 1.1rem; margin: 0 0 6px; }
+  .testnote { background: var(--info); border: 1px solid #e0c060; border-radius: 10px; padding: 6px 10px;
+              margin: 0 0 8px; font-weight: 700; font-size: 15px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
   .warnbox { border: 2px solid var(--warn); }
-  .warnbox h2 { color: var(--warn); margin-top: 0; }
+  .warnbox h2 { color: var(--warn); }
   .hidden { display: none !important; }
-  .progress { color: var(--muted); font-size: .95rem; }
-  .cardtitle { font-size: 1.35rem; font-weight: 700; margin: 4px 0; }
-  .cardtext { font-size: 1.15rem; margin: 6px 0 4px; }
-  .target { color: var(--muted); font-size: .95rem; }
-  .stage { position: relative; background:#000; border-radius: 12px; overflow: hidden;
-           width: 100%; aspect-ratio: 3/4; max-height: 56vh; margin: 0 auto 12px; }
-  @media (orientation: landscape) and (min-width: 800px) { .stage { aspect-ratio: 16/9; max-height: 60vh; } }
-  .stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  #preview { transform: scaleX(-1); } /* Spiegelbild nur in der Vorschau */
-  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-             font-size: 6rem; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.6); pointer-events: none; }
-  .recbar { position: absolute; left: 0; right: 0; top: 0; padding: 8px 12px; display: flex; justify-content: space-between;
-            align-items: center; color: #fff; background: rgba(0,0,0,.45); font-size: 1.2rem; font-weight: 700; }
-  .dot { display:inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--rec); margin-right: 8px; vertical-align: middle; }
-  .wrapup { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px; text-align: center; font-size: 1.2rem;
-            font-weight: 700; background: var(--warn); color: #fff; }
-  .btns { display: flex; flex-wrap: wrap; gap: 10px; }
-  button, a.btn { font: inherit; font-size: 1.15rem; font-weight: 700; padding: 16px 20px; min-height: 60px;
+  .note { color: var(--muted); font-size: 15px; }
+  .ok { color: var(--ok); font-weight: 700; }
+  .status { min-height: 1.4em; font-weight: 700; color: var(--ok); margin: 6px 0 0; }
+  details > summary { cursor: pointer; font-weight: 700; padding: 8px 0; min-height: 44px; display: list-item; }
+  details p { font-size: 15px; }
+
+  /* Startbildschirm: Schalter und Vorname in zwei Spalten */
+  .opts { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px; margin: 6px 0 10px; }
+  .cap { display: block; font-size: 15px; font-weight: 700; color: var(--muted); margin: 0 0 3px; }
+  .opts input[type=text] { width: 100%; font: inherit; font-size: 16px; min-height: 46px; padding: 8px 10px;
+                           border-radius: 10px; border: 1px solid var(--line); }
+  .seg { display: flex; border: 2px solid var(--accent); border-radius: 10px; overflow: hidden; }
+  .seg label { flex: 1 1 auto; position: relative; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .seg span { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 6px;
+              text-align: center; font-weight: 700; font-size: 15px; color: var(--accent); background: #fff; }
+  .seg input:checked + span { background: var(--accent); color: var(--accent-fg); }
+  .seg input:focus-visible + span { outline: 3px solid #e0c060; outline-offset: -3px; }
+
+  /* Buttons: nebeneinander, daumentauglich */
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, a.btn { font: inherit; font-size: 16px; font-weight: 700; padding: 8px 10px; min-height: 48px;
                   border-radius: 12px; border: 2px solid var(--accent); cursor: pointer; text-decoration: none;
                   display: inline-flex; align-items: center; justify-content: center; text-align: center;
                   touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  .btns > button, .btns > a.btn { flex: 1 1 100%; }
-  @media (min-width: 560px) { .btns > button, .btns > a.btn { flex: 1 1 auto; } }
+  .btns > button, .btns > a.btn { flex: 1 1 0; min-width: 0; }
   button:disabled { opacity: .45; cursor: not-allowed; }
   .primary { background: var(--accent); color: var(--accent-fg); }
   .secondary { background: #fff; color: var(--accent); }
   .danger { background: #fff; color: var(--rec); border-color: var(--rec); }
   .rec { background: var(--rec); border-color: var(--rec); color: #fff; }
   .error { border-color: var(--rec); }
-  .error h2 { color: var(--rec); margin-top: 0; }
-  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  .tablewrap { overflow-x: auto; }
-  textarea { width: 100%; font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border-radius: 8px; border: 1px solid var(--line); }
-  #feedback { min-height: 340px; }
+  .error h2 { color: var(--rec); }
+
+  /* Aufnahmebildschirm: Höhe aufteilen – Karte oben, Vorschau flexibel, Buttons unten */
+  body.is-rec main { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  body.is-rec .testnote, body.is-rec h1, body.is-rec #v-inapp { display: none; }
+  #v-rec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  #v-rec .cardbox { margin: 0; flex: 0 0 auto; padding: 8px 12px; }
+  .cardhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .cardtitle { font-size: 1.1rem; font-weight: 700; }
+  .progress { color: var(--muted); font-size: 15px; white-space: nowrap; }
+  .cardtext { font-size: 1.05rem; font-weight: 600; margin: 2px 0; }
+  .hints { margin: 2px 0; padding-left: 1.2em; font-size: 16px; }
+  .target { color: var(--muted); font-size: 15px; }
+  .stagewrap { flex: 1 1 auto; min-height: 120px; display: flex; align-items: center; justify-content: center;
+               container-type: size; }
+  .stage { position: relative; background: #000; border-radius: 12px; overflow: hidden; width: 100%; height: 100%; }
+  @supports (width: 1cqw) {
+    /* Seitenverhältnis 3:4 bleibt, die Vorschau schrumpft mit dem freien Platz */
+    .stage { width: min(100cqw, 75cqh); height: min(100cqh, 133.33cqw); }
+  }
+  .stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #preview { transform: scaleX(-1); } /* Spiegelbild nur in der Vorschau */
+  #v-rec .btns { flex: 0 0 auto; }
+  .recbar { position: absolute; left: 0; right: 0; top: 0; padding: 6px 10px; display: flex; justify-content: space-between;
+            align-items: center; color: #fff; background: rgba(0,0,0,.45); font-size: 16px; font-weight: 700; }
+  .dot { display:inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--rec); margin-right: 6px; vertical-align: middle; }
+  .wrapup { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px; text-align: center; font-size: 1.15rem;
+            font-weight: 700; background: var(--warn); color: #fff; }
+
+  /* Sehr niedrige Höhe (Querformat): Karte und Buttons links, Vorschau rechts.
+     Scrollen ist erlaubt, wenn die Karte zu lang ist; nichts wird abgeschnitten. */
+  @media (max-height: 480px) {
+    main { max-width: 900px; }
+    body.is-rec main { height: auto; min-height: 100vh; min-height: 100dvh; }
+    #v-rec { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto;
+             gap: 8px 12px; min-height: calc(100vh - 20px); min-height: calc(100dvh - max(8px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom))); }
+    #v-rec .cardbox { grid-column: 1; grid-row: 1; }
+    #v-rec .btns { grid-column: 1; grid-row: 3; }
+    .stagewrap { grid-column: 2; grid-row: 1 / span 3; width: 40vw; min-height: 180px; }
+  }
+
+  /* Vollflächige Signale */
+  .overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+             font-size: 7rem; font-weight: 800; color: #fff; background: rgba(0,0,0,.35);
+             text-shadow: 0 2px 12px rgba(0,0,0,.6); pointer-events: none; }
+  #flash { position: fixed; inset: 0; z-index: 50; background: #2e7d32; color: #fff; display: flex; align-items: center;
+           justify-content: center; text-align: center; padding: 16px; font-size: 3.2rem; line-height: 1.1; font-weight: 800;
+           pointer-events: none; opacity: 0; transition: opacity .15s; }
+  #flash.on { opacity: .92; }
+
+  /* Ende/Protokoll: darf scrollen */
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 5px 5px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .tablewrap { overflow-x: auto; margin-top: 8px; }
+  textarea { width: 100%; font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace; padding: 8px; border-radius: 8px; border: 1px solid var(--line); }
+  #feedback { min-height: 280px; }
   #ffmpeg { min-height: 150px; font-size: 13px; }
   ul.clips { padding-left: 0; list-style: none; }
-  ul.clips li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
-                padding: 8px 0; border-bottom: 1px solid var(--line); }
-  ul.clips li a.btn { min-height: 48px; padding: 10px 16px; font-size: 1rem; }
-  .note { color: var(--muted); font-size: .9rem; }
-  .ok { color: var(--ok); font-weight: 700; }
-  .status { min-height: 1.4em; font-weight: 700; color: var(--ok); margin: 8px 0 0; }
-  details > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
-  .opts { margin: 8px 0 14px; }
-  .opts label.field { display: block; font-weight: 700; margin: 10px 0 4px; }
-  .opts input[type=text] { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid var(--line); }
-  .seg { display: flex; border: 2px solid var(--accent); border-radius: 12px; overflow: hidden; margin: 4px 0 2px; }
-  .seg label { flex: 1 1 0; position: relative; cursor: pointer; }
-  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .seg span { display: block; padding: 12px 8px; text-align: center; font-weight: 700; color: var(--accent); background: #fff; }
-  .seg input:checked + span { background: var(--accent); color: var(--accent-fg); }
-  .seg input:focus-visible + span { outline: 3px solid #e0c060; outline-offset: -3px; }
-  .hints { margin: 4px 0 6px; padding-left: 1.2em; font-size: 1.05rem; }
-  #flash { position: fixed; inset: 0; z-index: 50; background: #2e7d32; color: #fff; display: flex; align-items: center;
-           justify-content: center; text-align: center; font-size: 3.2rem; font-weight: 800; pointer-events: none;
-           opacity: 0; transition: opacity .15s; }
-  #flash.on { opacity: .92; }
+  ul.clips li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+                padding: 6px 0; border-bottom: 1px solid var(--line); }
+  ul.clips li a.btn { min-height: 44px; padding: 8px 14px; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -100,38 +138,45 @@
 
   <!-- Intro -->
   <section id="v-intro" class="panel">
-    <p>Du nimmst nacheinander <strong id="intro-count"></strong> kurze Clips auf, einen pro Karte.
-       Jede Karte hat einen Richtwert in Sekunden. Du darfst früher aufhören. Nach dem Richtwert
-       läuft die Aufnahme noch ein paar Sekunden weiter, damit du deinen Satz beenden kannst.</p>
-    <p>Jeder Clip kann wiederholt werden. Am Ende bekommst du eine kurze <strong>Rückmeldung als Text</strong>
-       (nur Zeiten und Zähler, keine Videos), die du kopieren oder teilen kannst.</p>
-    <p class="note">Öffne die Seite im normalen Browser (Safari auf dem iPhone, Chrome auf Android), nicht in der
-       App-Ansicht von WhatsApp, Instagram o. ä. – dort ist die Kamera oft blockiert. Halte das Handy hochkant.</p>
-    <p class="note" id="format-info"></p>
+    <p><strong id="intro-count"></strong> kurze Clips, einen pro Karte. Früher aufhören ist in Ordnung, jeder Clip ist wiederholbar.</p>
     <div class="opts">
-      <label class="field" for="firstname">Vorname</label>
-      <input type="text" id="firstname" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="40">
-      <div class="note">Nur für diese Seite. Er wird nicht in die Rückmeldung übernommen.</div>
-
-      <div class="field" style="font-weight:700;margin:12px 0 4px">Worum geht es?</div>
-      <div class="seg" role="radiogroup" aria-label="Art des Anliegens">
-        <label><input type="radio" name="mode" value="dienstleistung" checked><span>Dienstleistung</span></label>
-        <label><input type="radio" name="mode" value="produkt"><span>Produkt</span></label>
+      <div>
+        <span class="cap" id="cap-mode">Art</span>
+        <div class="seg" role="radiogroup" aria-labelledby="cap-mode">
+          <label><input type="radio" name="mode" value="dienstleistung" checked><span>Dienstleistung</span></label>
+          <label><input type="radio" name="mode" value="produkt"><span>Produkt</span></label>
+        </div>
       </div>
-
-      <div class="field" style="font-weight:700;margin:12px 0 4px">Wo soll gesucht werden?</div>
-      <div class="seg" role="radiogroup" aria-label="Umkreis">
-        <label><input type="radio" name="reach" value="lokal" checked><span>Lokal</span></label>
-        <label><input type="radio" name="reach" value="weit"><span>Weit</span></label>
+      <div>
+        <span class="cap" id="cap-sound">Ton</span>
+        <div class="seg" role="radiogroup" aria-labelledby="cap-sound">
+          <label><input type="radio" name="sound" value="an" checked><span>An</span></label>
+          <label><input type="radio" name="sound" value="aus"><span>Aus</span></label>
+        </div>
       </div>
-
-      <div class="field" style="font-weight:700;margin:12px 0 4px">Signalton zum Sprechstart</div>
-      <div class="seg" role="radiogroup" aria-label="Ton">
-        <label><input type="radio" name="sound" value="an" checked><span>Ton an</span></label>
-        <label><input type="radio" name="sound" value="aus"><span>Ton aus</span></label>
+      <div>
+        <label class="cap" for="firstname">Vorname</label>
+        <input type="text" id="firstname" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="40">
       </div>
-      <div class="note">Nach 3-2-1 kommt ein kurzer Ton, und der Bildschirm blinkt grün: „Jetzt sprechen“. Am Ende kommt ein tieferer Ton.</div>
+      <div>
+        <span class="cap" id="cap-reach">Umkreis</span>
+        <div class="seg" role="radiogroup" aria-labelledby="cap-reach">
+          <label><input type="radio" name="reach" value="lokal" checked><span>Lokal</span></label>
+          <label><input type="radio" name="reach" value="weit"><span>Weit</span></label>
+        </div>
+      </div>
     </div>
+    <details>
+      <summary>Hinweise</summary>
+      <p>Jede Karte hat einen Richtwert in Sekunden. Danach läuft die Aufnahme noch ein paar Sekunden weiter,
+         damit du deinen Satz beenden kannst.</p>
+      <p>Nach 3-2-1 kommt ein kurzer Ton, und der Bildschirm blinkt grün: „Jetzt sprechen“. Am Ende kommt ein tieferer Ton.</p>
+      <p>Der Vorname bleibt auf dieser Seite und kommt nicht in die Rückmeldung. Am Ende bekommst du eine kurze
+         Rückmeldung als Text (nur Zeiten und Zähler, keine Videos) zum Kopieren oder Teilen.</p>
+      <p>Öffne die Seite im normalen Browser (Safari auf dem iPhone, Chrome auf Android), nicht in der App-Ansicht
+         von WhatsApp, Instagram o. ä. Halte das Handy hochkant.</p>
+      <p class="note" id="format-info"></p>
+    </details>
     <div class="btns"><button id="b-start" class="primary">Kamera freigeben und starten</button></div>
   </section>
 
@@ -150,19 +195,19 @@
 
   <!-- Aufnahmebereich -->
   <section id="v-rec" class="hidden">
-    <div class="panel">
-      <div class="progress" id="progress"></div>
-      <div class="cardtitle" id="card-title"></div>
+    <div class="panel cardbox">
+      <div class="cardhead"><span class="cardtitle" id="card-title"></span><span class="progress" id="progress"></span></div>
       <div class="cardtext" id="card-text"></div>
       <ul class="hints hidden" id="card-hints"></ul>
       <div class="target" id="card-target"></div>
     </div>
-    <div class="stage" id="stage">
-      <video id="preview" autoplay muted playsinline></video>
-      <video id="playback" class="hidden" controls playsinline></video>
-      <div class="overlay hidden" id="countdown"></div>
-      <div class="recbar hidden" id="recbar"><span><span class="dot"></span>Aufnahme</span><span id="rectime"></span></div>
-      <div class="wrapup hidden" id="wrapup"></div>
+    <div class="stagewrap">
+      <div class="stage" id="stage">
+        <video id="preview" autoplay muted playsinline></video>
+        <video id="playback" class="hidden" controls playsinline></video>
+        <div class="recbar hidden" id="recbar"><span><span class="dot"></span>Aufnahme</span><span id="rectime"></span></div>
+        <div class="wrapup hidden" id="wrapup"></div>
+      </div>
     </div>
     <div class="btns" id="btns-ready">
       <button id="b-take" class="primary">Aufnahme starten</button>
@@ -220,6 +265,7 @@
     </div>
   </section>
 </main>
+<div class="overlay hidden" id="countdown" aria-live="assertive"></div>
 <div id="flash" aria-hidden="true">Jetzt sprechen</div>
 
 <script>
@@ -602,6 +648,7 @@ if (typeof document !== "undefined") (() => {
     show("v-error", ph === "error");
     show("v-rec", ["ready", "countdown", "recording", "review"].includes(ph));
     show("v-done", ph === "done");
+    document.body.classList.toggle("is-rec", ["ready", "countdown", "recording", "review"].includes(ph));
     if (ph === "intro") updateIntroCount();
     $("b-start").disabled = !fmt.ok;
 
@@ -613,7 +660,7 @@ if (typeof document !== "undefined") (() => {
       const hl = $("card-hints"); hl.innerHTML = "";
       (c.hints || []).forEach(h => { const li = document.createElement("li"); li.textContent = h; hl.append(li); });
       show("card-hints", !!(c.hints && c.hints.length));
-      $("card-target").textContent = "Richtwert: ca. " + c.targetS + " Sekunden – früher aufhören ist in Ordnung.";
+      $("card-target").textContent = "Richtwert ca. " + c.targetS + " s – früher aufhören ist okay.";
       show("btns-ready", ph === "ready");
       show("btns-countdown", ph === "countdown");
       show("btns-recording", ph === "recording");
