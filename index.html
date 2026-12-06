@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- Keine Netzwerkzugriffe: connect-src 'none' blockiert fetch/XHR/WebSocket. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob: mediastream:; img-src blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Clip-Recorder (Test)</title>
+<style>
+  :root { --bg:#f6f6f4; --fg:#1b1b1b; --muted:#5c5c5c; --card:#fff; --line:#d6d6d0;
+          --accent:#1f5fbf; --accent-fg:#fff; --warn:#b85c00; --rec:#c62828; --ok:#2e7d32; --info:#fff6d6; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font: 18px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px 14px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 1.3rem; margin: 6px 0 8px; }
+  h2 { font-size: 1.2rem; }
+  .testnote { background: var(--info); border: 2px solid #e0c060; border-radius: 12px; padding: 12px 14px;
+              margin: 0 0 12px; font-weight: 700; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .warnbox { border: 2px solid var(--warn); }
+  .warnbox h2 { color: var(--warn); margin-top: 0; }
+  .hidden { display: none !important; }
+  .progress { color: var(--muted); font-size: .95rem; }
+  .cardtitle { font-size: 1.35rem; font-weight: 700; margin: 4px 0; }
+  .cardtext { font-size: 1.15rem; margin: 6px 0 4px; }
+  .target { color: var(--muted); font-size: .95rem; }
+  .stage { position: relative; background:#000; border-radius: 12px; overflow: hidden;
+           width: 100%; aspect-ratio: 3/4; max-height: 56vh; margin: 0 auto 12px; }
+  @media (orientation: landscape) and (min-width: 800px) { .stage { aspect-ratio: 16/9; max-height: 60vh; } }
+  .stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #preview { transform: scaleX(-1); } /* Spiegelbild nur in der Vorschau */
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+             font-size: 6rem; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.6); pointer-events: none; }
+  .recbar { position: absolute; left: 0; right: 0; top: 0; padding: 8px 12px; display: flex; justify-content: space-between;
+            align-items: center; color: #fff; background: rgba(0,0,0,.45); font-size: 1.2rem; font-weight: 700; }
+  .dot { display:inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--rec); margin-right: 8px; vertical-align: middle; }
+  .wrapup { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px; text-align: center; font-size: 1.2rem;
+            font-weight: 700; background: var(--warn); color: #fff; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; }
+  button, a.btn { font: inherit; font-size: 1.15rem; font-weight: 700; padding: 16px 20px; min-height: 60px;
+                  border-radius: 12px; border: 2px solid var(--accent); cursor: pointer; text-decoration: none;
+                  display: inline-flex; align-items: center; justify-content: center; text-align: center;
+                  touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .btns > button, .btns > a.btn { flex: 1 1 100%; }
+  @media (min-width: 560px) { .btns > button, .btns > a.btn { flex: 1 1 auto; } }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .primary { background: var(--accent); color: var(--accent-fg); }
+  .secondary { background: #fff; color: var(--accent); }
+  .danger { background: #fff; color: var(--rec); border-color: var(--rec); }
+  .rec { background: var(--rec); border-color: var(--rec); color: #fff; }
+  .error { border-color: var(--rec); }
+  .error h2 { color: var(--rec); margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .tablewrap { overflow-x: auto; }
+  textarea { width: 100%; font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border-radius: 8px; border: 1px solid var(--line); }
+  #feedback { min-height: 340px; }
+  #ffmpeg { min-height: 150px; font-size: 13px; }
+  ul.clips { padding-left: 0; list-style: none; }
+  ul.clips li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+                padding: 8px 0; border-bottom: 1px solid var(--line); }
+  ul.clips li a.btn { min-height: 48px; padding: 10px 16px; font-size: 1rem; }
+  .note { color: var(--muted); font-size: .9rem; }
+  .ok { color: var(--ok); font-weight: 700; }
+  .status { min-height: 1.4em; font-weight: 700; color: var(--ok); margin: 8px 0 0; }
+  details > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <p class="testnote">Test. Deine Aufnahmen bleiben auf deinem Gerät, nichts wird hochgeladen.</p>
+  <h1>Clip-Recorder mit Regie-Karten</h1>
+
+  <!-- Hinweis In-App-Browser -->
+  <section id="v-inapp" class="panel warnbox hidden">
+    <h2>Bitte im normalen Browser öffnen</h2>
+    <p>Du hast die Seite offenbar in der App-Ansicht (z. B. WhatsApp, Instagram, Facebook) geöffnet.
+       Dort ist die Kamera oft blockiert.</p>
+    <p>Tippe auf das Menü (⋯ oder ⋮) und wähle <strong>„Im Browser öffnen“</strong> bzw. <strong>„In Safari öffnen“</strong>.</p>
+  </section>
+
+  <!-- Intro -->
+  <section id="v-intro" class="panel">
+    <p>Du nimmst nacheinander <strong id="intro-count"></strong> kurze Clips auf, einen pro Karte.
+       Jede Karte hat einen Richtwert in Sekunden. Du darfst früher aufhören. Nach dem Richtwert
+       läuft die Aufnahme noch ein paar Sekunden weiter, damit du deinen Satz beenden kannst.</p>
+    <p>Jeder Clip kann wiederholt werden. Am Ende bekommst du eine kurze <strong>Rückmeldung als Text</strong>
+       (nur Zeiten und Zähler, keine Videos), die du kopieren oder teilen kannst.</p>
+    <p class="note">Öffne die Seite im normalen Browser (Safari auf dem iPhone, Chrome auf Android), nicht in der
+       App-Ansicht von WhatsApp, Instagram o. ä. – dort ist die Kamera oft blockiert. Halte das Handy hochkant.</p>
+    <p class="note" id="format-info"></p>
+    <div class="btns"><button id="b-start" class="primary">Kamera freigeben und starten</button></div>
+  </section>
+
+  <!-- Format nicht unterstützt -->
+  <section id="v-unsupported" class="panel error hidden">
+    <h2>Aufnahme in diesem Browser nicht möglich</h2>
+    <p id="unsupported-msg"></p>
+  </section>
+
+  <!-- Fehler -->
+  <section id="v-error" class="panel error hidden">
+    <h2>Kamera nicht verfügbar</h2>
+    <p id="error-msg"></p>
+    <div class="btns"><button id="b-retry" class="primary">Erneut versuchen</button></div>
+  </section>
+
+  <!-- Aufnahmebereich -->
+  <section id="v-rec" class="hidden">
+    <div class="panel">
+      <div class="progress" id="progress"></div>
+      <div class="cardtitle" id="card-title"></div>
+      <div class="cardtext" id="card-text"></div>
+      <div class="target" id="card-target"></div>
+    </div>
+    <div class="stage" id="stage">
+      <video id="preview" autoplay muted playsinline></video>
+      <video id="playback" class="hidden" controls playsinline></video>
+      <div class="overlay hidden" id="countdown"></div>
+      <div class="recbar hidden" id="recbar"><span><span class="dot"></span>Aufnahme</span><span id="rectime"></span></div>
+      <div class="wrapup hidden" id="wrapup"></div>
+    </div>
+    <div class="btns" id="btns-ready">
+      <button id="b-take" class="primary">Aufnahme starten</button>
+      <button id="b-finish" class="danger">Test beenden</button>
+    </div>
+    <div class="btns hidden" id="btns-countdown">
+      <button id="b-abort-cd" class="secondary">Abbrechen</button>
+    </div>
+    <div class="btns hidden" id="btns-recording">
+      <button id="b-stop" class="rec">Stopp</button>
+      <button id="b-abort-rec" class="secondary">Abbrechen (verwerfen)</button>
+    </div>
+    <div class="btns hidden" id="btns-review">
+      <button id="b-next" class="primary">Weiter</button>
+      <button id="b-retake" class="secondary">Wiederholen</button>
+      <button id="b-finish2" class="danger">Test beenden</button>
+    </div>
+  </section>
+
+  <!-- Ende -->
+  <section id="v-done" class="hidden">
+    <div class="panel">
+      <h2 style="margin-top:0">Fertig – danke!</h2>
+      <p id="done-summary"></p>
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0">Rückmeldung</h2>
+      <p>Bitte beantworte unten im Text kurz die drei Fragen und schick den Text dann per
+         <strong>Kopieren</strong> oder <strong>Teilen</strong> an die Person, die dir den Link gegeben hat.
+         Der Text enthält nur Zeiten, Zähler und den Gerätetyp – <strong>keine Videos, keinen Namen</strong>.</p>
+      <textarea id="feedback" spellcheck="false"></textarea>
+      <div class="btns" style="margin-top:10px">
+        <button id="b-copy" class="primary">Kopieren</button>
+        <button id="b-share" class="secondary hidden">Teilen</button>
+      </div>
+      <p class="status" id="fb-status" aria-live="polite"></p>
+      <div class="tablewrap" id="protocol"></div>
+    </div>
+
+    <div class="panel">
+      <details>
+        <summary>Optional: Clips herunterladen (nur nach Absprache)</summary>
+        <p class="note">Die Videos musst du <strong>nicht</strong> weitergeben. Herunterladen nur, wenn das mit der
+           Testleitung ausdrücklich vereinbart ist. Die Clips liegen nur im Arbeitsspeicher dieses Tabs;
+           beim Neuladen oder Schließen sind sie weg.</p>
+        <ul class="clips" id="clip-list"></ul>
+        <p class="note">Zusammenfügen mit ffmpeg: Clips und <code>liste.txt</code> in denselben Ordner legen, dann im Terminal ausführen.</p>
+        <textarea id="ffmpeg" readonly></textarea>
+        <div class="btns" style="margin-top:8px">
+          <a id="dl-list" class="btn secondary" download="liste.txt">liste.txt herunterladen</a>
+          <button id="b-discard" class="danger">Alle Clips verwerfen</button>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+/* ===== Karten (austauschbar) ===== */
+const CARDS = [
+  { id: "wer-und-wo", title: "1 – Wer und wo", targetS: 5,
+    text: "Nenne deinen Vornamen und wo du bist (Ort bzw. Stadtteil). Gesicht zeigen ist freiwillig." },
+  { id: "was", title: "2 – Was", targetS: 15,
+    text: "Fahrzeug (Marke, Modell, Baujahr) und das Problem. Zeig die Stelle am Auto aus der Nähe. Kennzeichen möglichst nicht ins Bild." },
+  { id: "ziel", title: "3 – Ziel", targetS: 10,
+    text: "Was soll erreicht werden, z. B. „TÜV bestehen, keine Schönheitsreparatur“?" },
+  { id: "rahmen", title: "4 – Rahmen", targetS: 10,
+    text: "Budget (grobe Spanne) und bis wann es erledigt sein soll." },
+  { id: "frage", title: "5 – Frage", targetS: 5,
+    text: "„Was kostet das ungefähr, und wann hätten Sie einen Termin frei? Antwort gern per Mail.“" }
+];
+const GRACE_S = 5;          // Nachlauf nach dem Richtwert, kein harter Schnitt mitten im Satz
+const COUNTDOWN_FROM = 3;   // 3-2-1 vor der Aufnahme
+
+/* ===== Reine Logik (ohne DOM) ===== */
+const Logic = (() => {
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+
+  function newProtocol(cards) {
+    return {
+      version: 2, experiment: "clip-recorder-test", startedAt: null, endedAt: null, totalMs: null,
+      finishedEarly: false, completedCards: 0, graceS: GRACE_S,
+      cards: cards.map(c => ({ id: c.id, title: c.title, targetS: c.targetS, shownAt: null, acceptedAt: null,
+        timeOnCardMs: null, takes: 0, retakes: 0, aborts: 0, autoStops: 0, acceptedClipS: null })),
+      events: []
+    };
+  }
+
+  function init(cards) {
+    return { phase: "intro", cardIndex: 0, lastClipS: null, lastAuto: false, cardCount: cards.length, protocol: newProtocol(cards) };
+  }
+
+  // Phase der laufenden Aufnahme: "main" (vor Richtwert), "grace" (bitte zum Ende kommen), "over" (Auto-Stopp)
+  function recPhase(elapsedMs, targetS, graceS) {
+    const t = elapsedMs / 1000;
+    if (t < targetS) return { phase: "main", remainingS: Math.ceil(targetS - t) };
+    if (t < targetS + graceS) return { phase: "grace", remainingS: Math.ceil(targetS + graceS - t) };
+    return { phase: "over", remainingS: 0 };
+  }
+
+  function finish(m, now, early) {
+    m.phase = "done";
+    m.protocol.finishedEarly = early;
+    m.protocol.endedAt = now;
+    m.protocol.totalMs = m.protocol.startedAt == null ? 0 : now - m.protocol.startedAt;
+    return m;
+  }
+
+  // Zustandsübergänge. Ungültige Ereignisse ändern nichts (gleiche Referenz zurück).
+  function reduce(model, ev, now) {
+    const allowed = {
+      intro: ["START_SESSION", "CAMERA_ERROR"],
+      error: ["RETRY"],
+      ready: ["START_TAKE", "FINISH_EARLY"],
+      countdown: ["COUNTDOWN_DONE", "ABORT"],
+      recording: ["STOP", "ABORT"],
+      review: ["RETAKE", "ACCEPT", "FINISH_EARLY"],
+      done: []
+    };
+    if (!(allowed[model.phase] || []).includes(ev.type)) return model;
+
+    const m = clone(model);
+    const p = m.protocol;
+    const card = p.cards[m.cardIndex];
+    p.events.push({ t: now, type: ev.type, card: card ? card.id : null });
+
+    switch (ev.type) {
+      case "START_SESSION": m.phase = "ready"; p.startedAt = now; p.cards[0].shownAt = now; break;
+      case "CAMERA_ERROR": m.phase = "error"; break;
+      case "RETRY": m.phase = "intro"; break;
+      case "START_TAKE": m.phase = "countdown"; card.takes++; break;
+      case "COUNTDOWN_DONE": m.phase = "recording"; break;
+      case "ABORT": m.phase = "ready"; card.aborts++; break;
+      case "STOP":
+        m.phase = "review"; m.lastClipS = ev.clipS ?? null; m.lastAuto = !!ev.auto;
+        if (ev.auto) card.autoStops++;
+        break;
+      case "RETAKE": m.phase = "ready"; card.retakes++; break;
+      case "ACCEPT":
+        card.acceptedAt = now; card.timeOnCardMs = now - card.shownAt; card.acceptedClipS = m.lastClipS;
+        p.completedCards++;
+        if (m.cardIndex >= m.cardCount - 1) return finish(m, now, false);
+        m.cardIndex++; p.cards[m.cardIndex].shownAt = now; m.phase = "ready";
+        break;
+      case "FINISH_EARLY": return finish(m, now, true);
+    }
+    return m;
+  }
+
+  function slug(i, id) { return "clip_" + String(i + 1).padStart(2, "0") + "_" + id; }
+
+  function ffmpegText(filenames) {
+    const list = filenames.map(f => "file '" + f + "'").join("\n") + "\n";
+    const cmd =
+      "# 1) Inhalt von liste.txt (oder Datei herunterladen):\n" + list +
+      "\n# 2) Zusammenfügen (neu kodiert, robust bei Browser-Clips):\n" +
+      "ffmpeg -f concat -safe 0 -i liste.txt -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 128k gesamt.mp4\n" +
+      "\n# Alternative ohne Neukodierung (schneller, kann bei WebM-Zeitstempeln holpern):\n" +
+      "ffmpeg -f concat -safe 0 -i liste.txt -c copy gesamt." + ((filenames[0] || "").split(".").pop() || "webm") + "\n";
+    return { list, cmd };
+  }
+
+  function fmtS(ms) { return ms == null ? "–" : (Math.round(ms / 100) / 10).toFixed(1) + " s"; }
+
+  return { init, reduce, recPhase, slug, ffmpegText, fmtS, newProtocol };
+})();
+
+/* ===== Gerät und Format (grob, ohne vollständigen User-Agent) ===== */
+const Env = (() => {
+  const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && typeof navigator !== "undefined" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(ua);
+  const os = isIOS ? "iOS/iPadOS" : isAndroid ? "Android" : /Windows/.test(ua) ? "Windows"
+           : /Mac OS X/.test(ua) ? "macOS" : /Linux|CrOS/.test(ua) ? "Linux/ChromeOS" : "unbekannt";
+  const browser = /SamsungBrowser/.test(ua) ? "Samsung Internet" : /EdgA?\/|EdgiOS|Edg\//.test(ua) ? "Edge"
+                : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /OPR\/|OPiOS/.test(ua) ? "Opera"
+                : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "unbekannt";
+  const type = /iPad|Tablet/.test(ua) || (isIOS && !/iPhone|iPod/.test(ua)) ? "Tablet"
+             : /Mobi|iPhone|iPod|Android/.test(ua) ? "Handy" : "Desktop/Laptop";
+  // Typische Kennungen von App-internen Browsern (WebViews)
+  const inApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat|TikTok|musical_ly|Twitter|LinkedInApp|GSA\/|; wv\)/.test(ua)
+             || (isIOS && !/Safari\//.test(ua));
+
+  // iPhone liefert typischerweise MP4, Android/Chrome WebM. Reihenfolge je Plattform.
+  const WEBM = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  const MP4 = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4"];
+
+  // Ergebnis: { ok, mime, label, reason }
+  function detectFormat() {
+    if (typeof MediaRecorder === "undefined") return { ok: false, mime: null, reason: "NO_RECORDER" };
+    if (typeof MediaRecorder.isTypeSupported !== "function") return { ok: true, mime: "", label: "Browser-Standard" };
+    const order = isIOS ? MP4.concat(WEBM) : WEBM.concat(MP4);
+    for (const t of order) if (MediaRecorder.isTypeSupported(t)) return { ok: true, mime: t, label: labelFor(t) };
+    return { ok: false, mime: null, reason: "NO_FORMAT" };
+  }
+  function labelFor(t) { return t && t.includes("mp4") ? "MP4" : t && t.includes("webm") ? "WebM" : "Browser-Standard"; }
+
+  return { os, browser, type, inApp, isIOS, detectFormat, labelFor };
+})();
+
+/* ===== Oberfläche ===== */
+if (typeof document !== "undefined") (() => {
+  const $ = (id) => document.getElementById(id);
+  let model = Logic.init(CARDS);
+  let stream = null, recorder = null, chunks = [], mime = "", recStart = 0, tick = null;
+  let cdTimers = [], stopAuto = false, discardTake = false;
+  let usedMime = "";             // tatsächlich vom Recorder verwendetes Format
+  let pending = null;            // letzter Clip, noch nicht übernommen
+  const clips = [];              // übernommene Clips je Karte
+  const fmt = Env.detectFormat();
+
+  function dispatch(ev) { model = Logic.reduce(model, ev, Date.now()); render(); }
+
+  const extFor = (t) => (t && t.includes("mp4")) ? "mp4" : "webm";
+
+  function unsupportedText(reason) {
+    const where = Env.isIOS
+      ? "Bitte öffne den Link in Safari mit aktuellem iOS."
+      : "Bitte öffne den Link in einem aktuellen Chrome (Android) oder Safari (iPhone).";
+    const inapp = Env.inApp ? " Du bist vermutlich in der App-Ansicht einer anderen App (z. B. WhatsApp oder Instagram) – dort fehlt die Aufnahmefunktion oft." : "";
+    if (reason === "NO_RECORDER") return "Dieser Browser kann keine Videos aufnehmen." + inapp + " " + where;
+    return "Dieser Browser unterstützt keines der Videoformate (MP4 oder WebM)." + inapp + " " + where;
+  }
+
+  function cameraErrorText(err) {
+    if (!window.isSecureContext || !navigator.mediaDevices) {
+      return "Die Kamera ist hier nicht zugänglich. Bitte öffne die Seite direkt im Browser (Safari oder Chrome) über den https-Link.";
+    }
+    const n = err && err.name;
+    if (n === "NotAllowedError" || n === "SecurityError") {
+      return (Env.inApp ? "Die App-Ansicht blockiert vermutlich die Kamera. Bitte über das Menü „Im Browser öffnen“ wählen. " : "") +
+        "Kamera und Mikrofon wurden nicht freigegeben. Bitte den Zugriff erlauben (iPhone: „aA“ in der Adresszeile → Website-Einstellungen; Android: Schloss-Symbol → Berechtigungen) und erneut versuchen.";
+    }
+    if (n === "NotFoundError" || n === "OverconstrainedError") return "Es wurde keine Kamera oder kein Mikrofon gefunden.";
+    if (n === "NotReadableError") return "Die Kamera wird gerade von einer anderen App benutzt. Bitte die andere App schließen und erneut versuchen.";
+    return "Die Kamera konnte nicht gestartet werden (" + (n || "unbekannter Fehler") + ").";
+  }
+
+  async function startSession() {
+    try {
+      if (!fmt.ok) return;
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("insecure");
+      mime = fmt.mime;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 } }, audio: true });
+      } catch (e) {
+        if (e && e.name === "OverconstrainedError") {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+        } else { throw e; }
+      }
+      $("preview").srcObject = stream;
+      dispatch({ type: "START_SESSION" });
+    } catch (e) {
+      $("error-msg").textContent = cameraErrorText(e);
+      dispatch({ type: "CAMERA_ERROR" });
+    }
+  }
+
+  function startCountdown() {
+    dispatch({ type: "START_TAKE" });
+    $("countdown").textContent = COUNTDOWN_FROM;
+    for (let i = 1; i <= COUNTDOWN_FROM; i++) {
+      cdTimers.push(setTimeout(() => {
+        if (i < COUNTDOWN_FROM) { $("countdown").textContent = COUNTDOWN_FROM - i; }
+        else { startRecording(); }
+      }, i * 1000));
+    }
+  }
+  function clearCountdown() { cdTimers.forEach(clearTimeout); cdTimers = []; }
+
+  function startRecording() {
+    clearCountdown();
+    chunks = []; stopAuto = false; discardTake = false;
+    try { recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+    catch (e) { recorder = new MediaRecorder(stream); }
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = onRecorderStop;
+    recorder.start(250);
+    recStart = performance.now();
+    dispatch({ type: "COUNTDOWN_DONE" });
+    tick = setInterval(updateRecTimer, 200);
+    updateRecTimer();
+  }
+
+  function updateRecTimer() {
+    const card = CARDS[model.cardIndex];
+    const el = performance.now() - recStart;
+    const ph = Logic.recPhase(el, card.targetS, GRACE_S);
+    $("rectime").textContent = Math.floor(el / 1000) + " / " + card.targetS + " s";
+    if (ph.phase === "grace") { $("wrapup").textContent = "Bitte zum Ende kommen – noch " + ph.remainingS + " s"; $("wrapup").classList.remove("hidden"); }
+    else { $("wrapup").classList.add("hidden"); }
+    if (ph.phase === "over") stopRecording(true);
+  }
+
+  function stopRecording(auto) {
+    if (!recorder || recorder.state === "inactive") return;
+    clearInterval(tick); tick = null;
+    stopAuto = !!auto;
+    recorder.stop();
+  }
+
+  function onRecorderStop() {
+    const durS = Math.round((performance.now() - recStart) / 100) / 10;
+    if (discardTake) { chunks = []; return; }
+    const type = recorder.mimeType || mime || "video/webm";
+    usedMime = type;
+    const blob = new Blob(chunks, { type });
+    if (pending) URL.revokeObjectURL(pending.url);
+    pending = { blob, url: URL.createObjectURL(blob), type, durationS: durS };
+    dispatch({ type: "STOP", clipS: durS, auto: stopAuto });
+  }
+
+  function abortTake() {
+    if (model.phase === "countdown") { clearCountdown(); dispatch({ type: "ABORT" }); return; }
+    if (model.phase === "recording") {
+      discardTake = true; clearInterval(tick); tick = null;
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      dispatch({ type: "ABORT" });
+    }
+  }
+
+  function retake() { if (pending) { URL.revokeObjectURL(pending.url); pending = null; } dispatch({ type: "RETAKE" }); }
+
+  function accept() {
+    const i = model.cardIndex;
+    if (pending) {
+      const name = Logic.slug(i, CARDS[i].id) + "." + extFor(pending.type);
+      if (clips[i]) URL.revokeObjectURL(clips[i].url);
+      clips[i] = { ...pending, filename: name, title: CARDS[i].title };
+      pending = null;
+    }
+    dispatch({ type: "ACCEPT" });
+  }
+
+  function finishEarly() {
+    if (!confirm("Test wirklich beenden? Nicht übernommene Aufnahmen gehen verloren.")) return;
+    if (pending) { URL.revokeObjectURL(pending.url); pending = null; }
+    dispatch({ type: "FINISH_EARLY" });
+  }
+
+  function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+  function show(id, on) { $(id).classList.toggle("hidden", !on); }
+
+  let doneRendered = false;
+  function render() {
+    const ph = model.phase;
+    show("v-inapp", Env.inApp && ph !== "done");
+    show("v-unsupported", !fmt.ok && ph === "intro");
+    show("v-intro", ph === "intro");
+    show("v-error", ph === "error");
+    show("v-rec", ["ready", "countdown", "recording", "review"].includes(ph));
+    show("v-done", ph === "done");
+    $("intro-count").textContent = CARDS.length;
+    $("b-start").disabled = !fmt.ok;
+
+    if (["ready", "countdown", "recording", "review"].includes(ph)) {
+      const c = CARDS[model.cardIndex];
+      $("progress").textContent = "Karte " + (model.cardIndex + 1) + " von " + CARDS.length;
+      $("card-title").textContent = c.title;
+      $("card-text").textContent = c.text;
+      $("card-target").textContent = "Richtwert: ca. " + c.targetS + " Sekunden – früher aufhören ist in Ordnung.";
+      show("btns-ready", ph === "ready");
+      show("btns-countdown", ph === "countdown");
+      show("btns-recording", ph === "recording");
+      show("btns-review", ph === "review");
+      show("countdown", ph === "countdown");
+      show("recbar", ph === "recording");
+      if (ph !== "recording") $("wrapup").classList.add("hidden");
+      show("preview", ph !== "review");
+      show("playback", ph === "review");
+      if (ph === "review" && pending) {
+        $("playback").src = pending.url;
+        $("b-next").textContent = model.cardIndex === CARDS.length - 1 ? "Übernehmen und abschließen" : "Weiter";
+      } else { $("playback").removeAttribute("src"); }
+    }
+    if (ph === "done") {
+      stopCamera();
+      renderClips();
+      if (!doneRendered) { renderDone(); doneRendered = true; } // Antworten im Textfeld nicht überschreiben
+    }
+  }
+
+  function feedbackText(p) {
+    const d = p.startedAt ? new Date(p.startedAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const lines = [];
+    lines.push("Rückmeldung Clip-Recorder-Test");
+    lines.push("Datum: " + d);
+    lines.push("Gerät: " + Env.type + ", " + Env.os + ", " + Env.browser + (Env.inApp ? " (App-Ansicht)" : ""));
+    lines.push("Videoformat: " + Env.labelFor(usedMime || fmt.mime || ""));
+    lines.push("Gesamtdauer: " + Logic.fmtS(p.totalMs) + (p.finishedEarly
+      ? " (vorzeitig beendet, " + p.completedCards + " von " + CARDS.length + " Karten)" : " (vollständig)"));
+    lines.push("");
+    lines.push("Je Karte: Zeit auf Karte | Aufnahmen | Wiederholt | Abgebrochen | Auto-Stopp | Cliplänge");
+    p.cards.forEach(c => {
+      lines.push(c.title + ": " + Logic.fmtS(c.timeOnCardMs) + " | " + c.takes + " | " + c.retakes + " | " +
+        c.aborts + " | " + c.autoStops + " | " + (c.acceptedClipS == null ? "–" : c.acceptedClipS.toFixed(1) + " s"));
+    });
+    lines.push("");
+    lines.push("Bitte kurz beantworten:");
+    lines.push("1) Wo hast du gestockt?");
+    lines.push("   ");
+    lines.push("2) Was war unklar?");
+    lines.push("   ");
+    lines.push("3) Was würdest du ändern?");
+    lines.push("   ");
+    return lines.join("\n");
+  }
+
+  function renderDone() {
+    const p = model.protocol;
+    $("done-summary").textContent = p.finishedEarly
+      ? "Test vorzeitig beendet. " + p.completedCards + " von " + CARDS.length + " Karten übernommen."
+      : "Alle " + CARDS.length + " Karten aufgenommen.";
+
+    $("feedback").value = feedbackText(p);
+    show("b-share", typeof navigator.share === "function");
+
+    const rows = p.cards.map(c =>
+      "<tr><td>" + esc(c.title) + "</td><td>" + Logic.fmtS(c.timeOnCardMs) + "</td><td>" + c.takes + "</td><td>" + c.retakes +
+      "</td><td>" + c.aborts + "</td><td>" + c.autoStops + "</td></tr>").join("");
+    $("protocol").innerHTML =
+      "<table><thead><tr><th>Karte</th><th>Zeit</th><th>Aufn.</th><th>Wdh.</th><th>Abbr.</th><th>Auto-Stopp</th></tr></thead><tbody>" +
+      rows + "</tbody></table>" +
+      "<p class='note'>Zeit = vom Anzeigen der Karte bis „Weiter“. Auto-Stopp = Richtwert + " + GRACE_S + " s erreicht.</p>";
+  }
+
+  function renderClips() {
+    const ul = $("clip-list"); ul.innerHTML = "";
+    const names = [];
+    clips.forEach((c) => {
+      if (!c) return;
+      names.push(c.filename);
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.textContent = c.title + " (" + c.durationS.toFixed(1) + " s)";
+      const a = document.createElement("a");
+      a.className = "btn secondary"; a.href = c.url; a.download = c.filename; a.textContent = "Herunterladen";
+      li.append(span, a); ul.append(li);
+    });
+    if (!names.length) { const li = document.createElement("li"); li.textContent = "Keine Clips vorhanden."; ul.append(li); }
+    const ff = Logic.ffmpegText(names);
+    $("ffmpeg").value = names.length ? ff.cmd : "Keine Clips zum Zusammenfügen.";
+    setDownload($("dl-list"), new Blob([ff.list], { type: "text/plain" }), "liste.txt");
+  }
+
+  function setStatus(msg) { $("fb-status").textContent = msg; }
+
+  async function copyFeedback() {
+    const ta = $("feedback");
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(ta.value); }
+      else { throw new Error("no clipboard api"); }
+      setStatus("Kopiert. Jetzt z. B. in eine Nachricht einfügen.");
+    } catch (e) {
+      ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+      setStatus(ok ? "Kopiert. Jetzt z. B. in eine Nachricht einfügen." : "Kopieren ging nicht automatisch – Text ist markiert, bitte manuell kopieren.");
+    }
+  }
+
+  async function shareFeedback() {
+    try {
+      await navigator.share({ title: "Rückmeldung Clip-Recorder-Test", text: $("feedback").value });
+      setStatus("Geteilt.");
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      setStatus("Teilen ging nicht – bitte „Kopieren“ verwenden.");
+    }
+  }
+
+  function setDownload(a, blob, name) {
+    if (a.dataset.url) URL.revokeObjectURL(a.dataset.url);
+    const u = URL.createObjectURL(blob); a.href = u; a.download = name; a.dataset.url = u;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+
+  function discardAll() {
+    if (!confirm("Alle Clips aus diesem Tab löschen? Bereits heruntergeladene Dateien bleiben auf deinem Gerät.")) return;
+    clips.forEach(c => c && URL.revokeObjectURL(c.url)); clips.length = 0;
+    renderClips();
+  }
+
+  // Format-Hinweis im Intro
+  if (fmt.ok) { $("format-info").textContent = "Aufnahmeformat in diesem Browser: " + fmt.label + "."; }
+  else { $("unsupported-msg").textContent = unsupportedText(fmt.reason); }
+
+  $("b-start").onclick = startSession;
+  $("b-retry").onclick = () => { dispatch({ type: "RETRY" }); };
+  $("b-take").onclick = startCountdown;
+  $("b-abort-cd").onclick = abortTake;
+  $("b-stop").onclick = () => stopRecording(false);
+  $("b-abort-rec").onclick = abortTake;
+  $("b-retake").onclick = retake;
+  $("b-next").onclick = accept;
+  $("b-finish").onclick = finishEarly;
+  $("b-finish2").onclick = finishEarly;
+  $("b-discard").onclick = discardAll;
+  $("b-copy").onclick = copyFeedback;
+  $("b-share").onclick = shareFeedback;
+  window.addEventListener("beforeunload", (e) => {
+    if (model.phase !== "intro" && model.phase !== "error") { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
